@@ -548,6 +548,72 @@ html,body{
 .main-card.free-mode .main-right{
   display:none !important;
 }
+.announcement{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  border:0;
+  background:#101b0b;
+  color:#fff;
+  overflow:hidden;
+}
+
+.announcement[open]{
+  display:grid;
+  grid-template-rows:auto minmax(0, 1fr);
+}
+
+.announcement-header{
+  padding:clamp(16px, 4vw, 48px);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.announcement-header h1{
+  color:#8DFF00;
+  font-size:clamp(20px, 4vw, 42px);
+}
+
+.announcement-header button{
+  min-height:44px;
+  padding:8px 16px;
+  border:1px solid #8DFF00;
+  border-radius:8px;
+  background:transparent;
+  color:#fff;
+  font:inherit;
+  cursor:pointer;
+}
+
+.announcement-stage{
+  display:flex;
+  align-items:center;
+  min-height:0;
+  overflow:hidden;
+}
+
+.announcement-copy{
+  flex:none;
+  white-space:nowrap;
+  font-size:clamp(36px, min(14vw, 25vh), 180px);
+  font-weight:900;
+  line-height:1.2;
+}
+
+.announcement-copy.moving{
+  animation:announcementSlide var(--announcement-duration) linear both;
+}
+
+@keyframes announcementSlide{
+  from{ transform:translateX(-100%); }
+  to{ transform:translateX(var(--announcement-width)); }
+}
 </style>
 </head>
 
@@ -614,9 +680,21 @@ html,body{
 
 </div>
 
+<dialog class="announcement" id="announcement" aria-labelledby="announcementTitle">
+  <div class="announcement-header">
+    <h1 id="announcementTitle">ラックご利用の皆さまへ</h1>
+    <button type="button" id="announcementClose">利用状況に戻る</button>
+  </div>
+  <div class="announcement-stage" id="announcementStage">
+    <p class="announcement-copy" id="announcementCopy" aria-live="polite"></p>
+  </div>
+</dialog>
+
 <script>
 const API_URL = "https://script.google.com/macros/s/AKfycbx6mZdlpMCIcMWLcdH9J9O2n_1b2XuNcvW4TtvRqEFJ97Uz4Fp3C-6w-UlX5lXC3izn2Q/exec";
-const rackNo = new URLSearchParams(location.search).get("rackNo") || 1;
+const tabletParams = new URLSearchParams(location.search);
+const rackNo = tabletParams.get("rackNo") || 1;
+const defaultAnnouncement = "セーフティーやフックを外した場合は、ご利用後に必ず元の位置にお戻しください。皆さまが気持ちよく、安心してトレーニングできるよう、ご協力をお願いします。";
 
 function safeSet(id, value){
   const el = document.getElementById(id);
@@ -963,6 +1041,58 @@ async function loadData(){
   }
 }
 
+function setupAnnouncements(){
+  const dialog = document.getElementById("announcement");
+  const close = document.getElementById("announcementClose");
+  const stage = document.getElementById("announcementStage");
+  const copy = document.getElementById("announcementCopy");
+  const intervalParam = tabletParams.get("announcementMinutes");
+  const minutes = Number(intervalParam?.trim() || 5);
+  const intervalMs = (Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? minutes : 5) * 60000;
+  const message = tabletParams.get("announcementText")?.trim() || defaultAnnouncement;
+  if(!intervalMs || typeof dialog.showModal !== "function") return;
+
+  let timer;
+
+  function schedule(){
+    clearTimeout(timer);
+    if(!document.hidden) timer = setTimeout(show, intervalMs);
+  }
+
+  function show(){
+    if(document.hidden || dialog.open) return;
+    copy.textContent = message;
+    dialog.showModal();
+    startScroll();
+  }
+
+  function startScroll(){
+    copy.classList.remove("moving");
+    const width = stage.clientWidth;
+    const distance = copy.offsetWidth + width;
+    const speed = Math.max(100, parseFloat(getComputedStyle(copy).fontSize) * 3);
+    copy.style.setProperty("--announcement-width", width + "px");
+    copy.style.setProperty("--announcement-duration", distance / speed + "s");
+    copy.classList.add("moving");
+  }
+
+  copy.addEventListener("animationend", () => dialog.close());
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    copy.classList.remove("moving");
+    schedule();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden && dialog.open) dialog.close();
+    schedule();
+  });
+  window.addEventListener("resize", () => {
+    if(dialog.open) startScroll();
+  });
+  schedule();
+}
+
+setupAnnouncements();
 loadData();
 setInterval(loadData, 15000);
 
