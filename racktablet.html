@@ -123,7 +123,7 @@ html,body{
   height:calc(100vh - 70px);
   padding:10px 14px;
   display:grid;
-  grid-template-rows:1fr 96px 82px;
+  grid-template-rows:minmax(0, 1fr) 96px 82px;
   gap:10px;
 }
 
@@ -132,8 +132,9 @@ html,body{
   border-radius:16px;
   padding:14px 18px;
   display:grid;
-  grid-template-columns:110px 1fr 320px;
-  gap:18px;
+  grid-template-columns:110px minmax(0, 1fr) 320px;
+  grid-template-rows:minmax(0, 1fr) auto;
+  gap:12px 18px;
   box-shadow:0 0 10px var(--accent-glow);
   min-height:0;
 }
@@ -534,75 +535,52 @@ html,body{
 .main-card.free-mode .main-right{
   display:none !important;
 }
-.announcement{
-  position:fixed;
-  top:0;
-  left:0;
-  z-index:100000;
-  display:none;
-  width:100%;
-  height:100%;
-  max-width:none;
-  max-height:none;
-  border:0;
-  background:#101b0b;
-  color:#fff;
-  overflow:hidden;
+.rack-safety-notice{
+  grid-column:1 / -1;
+  color:var(--accent);
+  font-size:20px;
+  font-size:clamp(15px, min(2.5vw, 3.4vh), 28px);
+  font-weight:800;
+  line-height:1.5;
+  overflow-wrap:anywhere;
 }
 
-.announcement[open]{
-  display:grid;
-  grid-template-rows:auto minmax(0, 1fr);
+.no-checkin-mode .rack-safety-notice{
+  padding:0 12px 8px;
 }
 
-.announcement-header{
-  padding:clamp(16px, 4vw, 48px);
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-}
+@media (max-width:900px){
+  .main-card{
+    grid-template-columns:80px minmax(0, 1fr) minmax(165px, 30%);
+    column-gap:12px;
+  }
 
-.announcement-header h1{
-  color:#8DFF00;
-  font-size:clamp(20px, 4vw, 42px);
-}
+  .main-card.free-mode{
+    grid-template-columns:80px minmax(0, 1fr) !important;
+  }
 
-.announcement-header button{
-  min-height:44px;
-  padding:8px 16px;
-  border:1px solid #8DFF00;
-  border-radius:8px;
-  background:transparent;
-  color:#fff;
-  font:inherit;
-  cursor:pointer;
-}
+  .main-card .state,
+  .main-card .time{
+    font-size:clamp(30px, 5vw, 46px);
+  }
 
-.announcement-stage{
-  display:flex;
-  align-items:center;
-  min-height:0;
-  overflow:hidden;
-}
+  .main-card .state-en{
+    font-size:clamp(14px, 2.6vw, 22px);
+  }
 
-.announcement-copy{
-  flex:none;
-  white-space:nowrap;
-  font-size:14vw;
-  font-size:clamp(36px, min(14vw, 25vh), 180px);
-  font-weight:900;
-  line-height:1.2;
-}
+  .status-icon-wrap img{
+    width:72px;
+    height:72px;
+  }
 
-.announcement-copy.moving{
-  animation:announcementSlide var(--announcement-duration) linear both;
-}
+  .no-checkin-hour-box img{
+    width:clamp(60px, 12vw, 100px);
+    height:clamp(60px, 12vw, 100px);
+  }
 
-@keyframes announcementSlide{
-  from{ transform:translateX(var(--announcement-width)); }
-  to{ transform:translateX(-100%); }
+  .no-checkin-hour-label{
+    font-size:clamp(14px, 2.3vw, 20px);
+  }
 }
 </style>
 </head>
@@ -648,6 +626,7 @@ html,body{
         <span>CHECK OUT</span>
       </button>
     </div>
+    <p class="rack-safety-notice">セーフティーやフックを外した場合は、ご利用後に必ず元の位置にお戻しください。皆さまが気持ちよく、安心してトレーニングできるよう、ご協力をお願いします。</p>
   </div>
 
   <div class="sub-panel">
@@ -670,21 +649,9 @@ html,body{
 
 </div>
 
-<dialog class="announcement" id="announcement" aria-labelledby="announcementTitle">
-  <div class="announcement-header">
-    <h1 id="announcementTitle">ラックご利用の皆さまへ</h1>
-    <button type="button" id="announcementClose">利用状況に戻る</button>
-  </div>
-  <div class="announcement-stage" id="announcementStage">
-    <p class="announcement-copy" id="announcementCopy" aria-live="polite"></p>
-  </div>
-</dialog>
-
 <script>
 const API_URL = "https://script.google.com/macros/s/AKfycbx6mZdlpMCIcMWLcdH9J9O2n_1b2XuNcvW4TtvRqEFJ97Uz4Fp3C-6w-UlX5lXC3izn2Q/exec";
-const tabletParams = new URLSearchParams(location.search);
-const rackNo = tabletParams.get("rackNo") || 1;
-const defaultAnnouncement = "セーフティーやフックを外した場合は、ご利用後に必ず元の位置にお戻しください。皆さまが気持ちよく、安心してトレーニングできるよう、ご協力をお願いします。";
+const rackNo = new URLSearchParams(location.search).get("rackNo") || 1;
 
 function safeSet(id, value){
   const el = document.getElementById(id);
@@ -1032,78 +999,6 @@ async function loadData(){
   }
 }
 
-function setupAnnouncements(){
-  const dialog = document.getElementById("announcement");
-  const close = document.getElementById("announcementClose");
-  const stage = document.getElementById("announcementStage");
-  const copy = document.getElementById("announcementCopy");
-  const intervalParam = tabletParams.get("announcementMinutes");
-  const minutes = Number((intervalParam || "").trim() || 5);
-  const intervalMs = Math.round((Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? minutes : 5) * 60000);
-  const message = (tabletParams.get("announcementText") || "").trim() || defaultAnnouncement;
-  if(!intervalMs) return;
-
-  const supportsModal = typeof dialog.showModal === "function";
-  let timer;
-
-  function schedule(){
-    clearTimeout(timer);
-    if(document.hidden || dialog.hasAttribute("open")) return;
-
-    // Align every tablet to the same clock boundaries, regardless of load time.
-    const now = Date.now();
-    const nextSlot = (Math.floor(now / intervalMs) + 1) * intervalMs;
-    timer = setTimeout(() => {
-      if(!document.hidden && Date.now() >= nextSlot && Date.now() < nextSlot + 5000) show();
-      else schedule();
-    }, nextSlot - now);
-  }
-
-  function show(){
-    copy.textContent = message;
-    if(supportsModal) dialog.showModal();
-    else dialog.setAttribute("open", "");
-    startScroll();
-  }
-
-  function startScroll(){
-    copy.classList.remove("moving");
-    const width = stage.clientWidth;
-    const distance = copy.offsetWidth + width;
-    const speed = Math.max(67, parseFloat(getComputedStyle(copy).fontSize) * 2);
-    copy.style.setProperty("--announcement-width", width + "px");
-    copy.style.setProperty("--announcement-duration", distance / speed + "s");
-    copy.classList.add("moving");
-  }
-
-  function onClose(){
-    copy.classList.remove("moving");
-    schedule();
-  }
-
-  function hide(){
-    if(!dialog.hasAttribute("open")) return;
-    if(supportsModal) dialog.close();
-    else{
-      dialog.removeAttribute("open");
-      onClose();
-    }
-  }
-
-  copy.addEventListener("animationend", hide);
-  close.addEventListener("click", hide);
-  dialog.addEventListener("close", onClose);
-  document.addEventListener("visibilitychange", () => {
-    if(document.hidden) hide();
-    schedule();
-  });
-  window.addEventListener("resize", () => {
-    if(dialog.hasAttribute("open")) startScroll();
-  });
-  schedule();
-}
-
-setupAnnouncements();
 loadData();
 setInterval(loadData, 15000);
 
