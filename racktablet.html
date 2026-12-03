@@ -550,7 +550,10 @@ html,body{
 }
 .announcement{
   position:fixed;
-  inset:0;
+  top:0;
+  left:0;
+  z-index:100000;
+  display:none;
   width:100%;
   height:100%;
   max-width:none;
@@ -601,6 +604,7 @@ html,body{
 .announcement-copy{
   flex:none;
   white-space:nowrap;
+  font-size:14vw;
   font-size:clamp(36px, min(14vw, 25vh), 180px);
   font-weight:900;
   line-height:1.2;
@@ -1047,22 +1051,31 @@ function setupAnnouncements(){
   const stage = document.getElementById("announcementStage");
   const copy = document.getElementById("announcementCopy");
   const intervalParam = tabletParams.get("announcementMinutes");
-  const minutes = Number(intervalParam?.trim() || 5);
-  const intervalMs = (Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? minutes : 5) * 60000;
-  const message = tabletParams.get("announcementText")?.trim() || defaultAnnouncement;
-  if(!intervalMs || typeof dialog.showModal !== "function") return;
+  const minutes = Number((intervalParam || "").trim() || 5);
+  const intervalMs = Math.round((Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? minutes : 5) * 60000);
+  const message = (tabletParams.get("announcementText") || "").trim() || defaultAnnouncement;
+  if(!intervalMs) return;
 
+  const supportsModal = typeof dialog.showModal === "function";
   let timer;
 
   function schedule(){
     clearTimeout(timer);
-    if(!document.hidden) timer = setTimeout(show, intervalMs);
+    if(document.hidden || dialog.hasAttribute("open")) return;
+
+    // Align every tablet to the same clock boundaries, regardless of load time.
+    const now = Date.now();
+    const nextSlot = (Math.floor(now / intervalMs) + 1) * intervalMs;
+    timer = setTimeout(() => {
+      if(!document.hidden && Date.now() >= nextSlot && Date.now() < nextSlot + 5000) show();
+      else schedule();
+    }, nextSlot - now);
   }
 
   function show(){
-    if(document.hidden || dialog.open) return;
     copy.textContent = message;
-    dialog.showModal();
+    if(supportsModal) dialog.showModal();
+    else dialog.setAttribute("open", "");
     startScroll();
   }
 
@@ -1076,18 +1089,29 @@ function setupAnnouncements(){
     copy.classList.add("moving");
   }
 
-  copy.addEventListener("animationend", () => dialog.close());
-  close.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => {
+  function onClose(){
     copy.classList.remove("moving");
     schedule();
-  });
+  }
+
+  function hide(){
+    if(!dialog.hasAttribute("open")) return;
+    if(supportsModal) dialog.close();
+    else{
+      dialog.removeAttribute("open");
+      onClose();
+    }
+  }
+
+  copy.addEventListener("animationend", hide);
+  close.addEventListener("click", hide);
+  dialog.addEventListener("close", onClose);
   document.addEventListener("visibilitychange", () => {
-    if(document.hidden && dialog.open) dialog.close();
+    if(document.hidden) hide();
     schedule();
   });
   window.addEventListener("resize", () => {
-    if(dialog.open) startScroll();
+    if(dialog.hasAttribute("open")) startScroll();
   });
   schedule();
 }
