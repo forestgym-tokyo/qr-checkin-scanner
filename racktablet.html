@@ -1070,7 +1070,7 @@ function setupAnnouncements(){
     copy.classList.remove("moving");
     const width = stage.clientWidth;
     const distance = copy.offsetWidth + width;
-    const speed = Math.max(100, parseFloat(getComputedStyle(copy).fontSize) * 3);
+    const speed = Math.max(67, parseFloat(getComputedStyle(copy).fontSize) * 2);
     copy.style.setProperty("--announcement-width", width + "px");
     copy.style.setProperty("--announcement-duration", distance / speed + "s");
     copy.classList.add("moving");
