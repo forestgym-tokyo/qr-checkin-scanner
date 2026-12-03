@@ -38,12 +38,6 @@ html,body{
   position:relative;
 }
 
-#subtext span{
-  display:inline-block;
-  padding-left:100%;
-  animation:subtextScroll 24s linear infinite;
-}
-
 #subtextEn{
   color:var(--accent);
   font-size:22px;
@@ -55,19 +49,10 @@ html,body{
   position:relative;
 }
 
-#subtextEn span{
-  display:inline-block;
-  padding-left:100%;
-  animation:subtextScroll 24s linear infinite;
-}
-
-@keyframes subtextScroll{
-  0%{
-    transform:translateX(0);
-  }
-  100%{
-    transform:translateX(-100%);
-  }
+.reserved-mode #subtext,
+.reserved-mode #subtextEn{
+  white-space:normal;
+  overflow-wrap:anywhere;
 }
 
 /* ===== HEADER ===== */
@@ -816,7 +801,7 @@ if(checkoutBtn) checkoutBtn.style.display = "none";
 if(mainRight) mainRight.style.display = "flex";
 
 if(mainCard){
-  mainCard.classList.remove("free-mode");
+  mainCard.classList.remove("free-mode", "reserved-mode");
 }
 
   if(checkoutBtn) checkoutBtn.style.display = "none";
@@ -995,12 +980,13 @@ if(mainCard){
     if(statusIcon) statusIcon.src = "reserved.png";
 
     setAccent("#FFD400");
+    if(mainCard) mainCard.classList.add("reserved-mode");
 
     safeSet("state", "予定があります");
     safeSet("stateEn", "RESERVED SOON");
     safeSet("user", "");
-    safeHtml("subtext", "<span>次の予定の開始までチェックインなしでご利用いただけます</span>");
-    safeHtml("subtextEn", "<span>Available until the next reservation starts</span>");
+    safeSet("subtext", "次の予定の開始までチェックインなしでご利用いただけます");
+    safeSet("subtextEn", "Available until the next reservation starts");
 
     safeSet("time",
       (data.remainingMin !== null && data.remainingMin !== undefined)
