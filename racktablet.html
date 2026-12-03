@@ -556,7 +556,6 @@ html,body{
   max-width:none;
   max-height:none;
   border:0;
-  padding:clamp(16px, 4vw, 48px);
   background:#101b0b;
   color:#fff;
   overflow:hidden;
@@ -565,10 +564,10 @@ html,body{
 .announcement[open]{
   display:grid;
   grid-template-rows:auto minmax(0, 1fr);
-  gap:clamp(12px, 3vh, 32px);
 }
 
 .announcement-header{
+  padding:clamp(16px, 4vw, 48px);
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -593,19 +592,18 @@ html,body{
 }
 
 .announcement-stage{
-  display:grid;
-  grid-template-rows:minmax(0, 1fr);
+  display:flex;
   align-items:center;
   min-height:0;
+  overflow:hidden;
 }
 
 .announcement-copy{
-  width:100%;
-  overflow-wrap:anywhere;
-  white-space:pre-wrap;
-  font-size:clamp(22px, min(8vw, 13vh), 112px);
+  flex:none;
+  white-space:nowrap;
+  font-size:clamp(36px, min(14vw, 25vh), 180px);
   font-weight:900;
-  line-height:1.35;
+  line-height:1.2;
 }
 
 .announcement-copy.moving{
@@ -613,17 +611,8 @@ html,body{
 }
 
 @keyframes announcementSlide{
-  0%{ transform:translateX(calc(-100vw - 100%)); }
-  12%, 88%{ transform:translateX(0); }
-  100%{ transform:translateX(100vw); }
-}
-
-@media (prefers-reduced-motion: reduce){
-  .announcement-copy.moving{ animation-name:announcementStill; }
-}
-
-@keyframes announcementStill{
-  from, to{ opacity:1; }
+  from{ transform:translateX(-100%); }
+  to{ transform:translateX(var(--announcement-width)); }
 }
 </style>
 </head>
@@ -1063,13 +1052,7 @@ function setupAnnouncements(){
   const message = tabletParams.get("announcementText")?.trim() || defaultAnnouncement;
   if(!intervalMs || typeof dialog.showModal !== "function") return;
 
-  // Keep combined characters together when a long notice needs several screens.
-  const characters = typeof Intl.Segmenter === "function"
-    ? Array.from(new Intl.Segmenter("ja", {granularity:"grapheme"}).segment(message), part => part.segment)
-    : Array.from(message);
   let timer;
-  let offset = 0;
-  let nextOffset = 0;
 
   function schedule(){
     clearTimeout(timer);
@@ -1078,35 +1061,22 @@ function setupAnnouncements(){
 
   function show(){
     if(document.hidden || dialog.open) return;
-    offset = 0;
+    copy.textContent = message;
     dialog.showModal();
-    displayPage();
+    startScroll();
   }
 
-  function displayPage(){
+  function startScroll(){
     copy.classList.remove("moving");
-    let lower = 1;
-    let upper = Math.min(characters.length - offset, 400);
-    // Find the longest prefix that fits at the current screen size.
-    while(lower < upper){
-      const count = Math.ceil((lower + upper) / 2);
-      copy.textContent = characters.slice(offset, offset + count).join("");
-      if(copy.scrollHeight <= stage.clientHeight) lower = count;
-      else upper = count - 1;
-    }
-    nextOffset = offset + lower;
-    copy.textContent = characters.slice(offset, nextOffset).join("");
-    copy.style.setProperty("--announcement-duration", Math.max(7, 2 + lower / 8) + "s");
-    void copy.offsetWidth;
+    const width = stage.clientWidth;
+    const distance = copy.offsetWidth + width;
+    const speed = Math.max(100, parseFloat(getComputedStyle(copy).fontSize) * 3);
+    copy.style.setProperty("--announcement-width", width + "px");
+    copy.style.setProperty("--announcement-duration", distance / speed + "s");
     copy.classList.add("moving");
   }
 
-  copy.addEventListener("animationend", () => {
-    if(!dialog.open) return;
-    offset = nextOffset;
-    if(offset < characters.length) displayPage();
-    else dialog.close();
-  });
+  copy.addEventListener("animationend", () => dialog.close());
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     copy.classList.remove("moving");
@@ -1117,7 +1087,7 @@ function setupAnnouncements(){
     schedule();
   });
   window.addEventListener("resize", () => {
-    if(dialog.open) displayPage();
+    if(dialog.open) startScroll();
   });
   schedule();
 }
