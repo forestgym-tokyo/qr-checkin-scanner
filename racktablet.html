@@ -536,6 +536,7 @@ html,body{
   display:none !important;
 }
 .rack-safety-notice{
+  visibility:hidden;
   grid-column:1 / -1;
   color:var(--accent);
   font-size:20px;
@@ -543,6 +544,10 @@ html,body{
   font-weight:800;
   line-height:1.5;
   overflow-wrap:anywhere;
+}
+
+.rack-safety-notice.is-visible{
+  visibility:visible;
 }
 
 .no-checkin-mode .rack-safety-notice{
@@ -999,6 +1004,26 @@ async function loadData(){
   }
 }
 
+function scheduleSafetyNotice(){
+  const notice = document.querySelector(".rack-safety-notice");
+  const intervalMs = 5 * 60 * 1000;
+  const visibleMs = 30 * 1000;
+  let timer;
+
+  function update(){
+    clearTimeout(timer);
+    const elapsed = Date.now() % intervalMs;
+    const visible = elapsed < visibleMs;
+    notice.classList.toggle("is-visible", visible);
+    timer = setTimeout(update, (visible ? visibleMs : intervalMs) - elapsed);
+  }
+
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("pageshow", update);
+  update();
+}
+
+scheduleSafetyNotice();
 loadData();
 setInterval(loadData, 15000);
 
