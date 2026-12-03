@@ -548,6 +548,83 @@ html,body{
 .main-card.free-mode .main-right{
   display:none !important;
 }
+.announcement{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+  border:0;
+  padding:clamp(16px, 4vw, 48px);
+  background:#101b0b;
+  color:#fff;
+  overflow:hidden;
+}
+
+.announcement[open]{
+  display:grid;
+  grid-template-rows:auto minmax(0, 1fr);
+  gap:clamp(12px, 3vh, 32px);
+}
+
+.announcement-header{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.announcement-header h1{
+  color:#8DFF00;
+  font-size:clamp(20px, 4vw, 42px);
+}
+
+.announcement-header button{
+  min-height:44px;
+  padding:8px 16px;
+  border:1px solid #8DFF00;
+  border-radius:8px;
+  background:transparent;
+  color:#fff;
+  font:inherit;
+  cursor:pointer;
+}
+
+.announcement-stage{
+  display:grid;
+  grid-template-rows:minmax(0, 1fr);
+  align-items:center;
+  min-height:0;
+}
+
+.announcement-copy{
+  width:100%;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+  font-size:clamp(22px, min(8vw, 13vh), 112px);
+  font-weight:900;
+  line-height:1.35;
+}
+
+.announcement-copy.moving{
+  animation:announcementSlide var(--announcement-duration) linear both;
+}
+
+@keyframes announcementSlide{
+  0%{ transform:translateX(calc(-100vw - 100%)); }
+  12%, 88%{ transform:translateX(0); }
+  100%{ transform:translateX(100vw); }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .announcement-copy.moving{ animation-name:announcementStill; }
+}
+
+@keyframes announcementStill{
+  from, to{ opacity:1; }
+}
 </style>
 </head>
 
@@ -614,9 +691,21 @@ html,body{
 
 </div>
 
+<dialog class="announcement" id="announcement" aria-labelledby="announcementTitle">
+  <div class="announcement-header">
+    <h1 id="announcementTitle">ラックご利用の皆さまへ</h1>
+    <button type="button" id="announcementClose">利用状況に戻る</button>
+  </div>
+  <div class="announcement-stage" id="announcementStage">
+    <p class="announcement-copy" id="announcementCopy" aria-live="polite"></p>
+  </div>
+</dialog>
+
 <script>
 const API_URL = "https://script.google.com/macros/s/AKfycbx6mZdlpMCIcMWLcdH9J9O2n_1b2XuNcvW4TtvRqEFJ97Uz4Fp3C-6w-UlX5lXC3izn2Q/exec";
-const rackNo = new URLSearchParams(location.search).get("rackNo") || 1;
+const tabletParams = new URLSearchParams(location.search);
+const rackNo = tabletParams.get("rackNo") || 1;
+const defaultAnnouncement = "セーフティーやフックを外した場合は、ご利用後に必ず元の位置にお戻しください。皆さまが気持ちよく、安心してトレーニングできるよう、ご協力をお願いします。";
 
 function safeSet(id, value){
   const el = document.getElementById(id);
@@ -963,6 +1052,77 @@ async function loadData(){
   }
 }
 
+function setupAnnouncements(){
+  const dialog = document.getElementById("announcement");
+  const close = document.getElementById("announcementClose");
+  const stage = document.getElementById("announcementStage");
+  const copy = document.getElementById("announcementCopy");
+  const intervalParam = tabletParams.get("announcementMinutes");
+  const minutes = Number(intervalParam?.trim() || 5);
+  const intervalMs = (Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? minutes : 5) * 60000;
+  const message = tabletParams.get("announcementText")?.trim() || defaultAnnouncement;
+  if(!intervalMs || typeof dialog.showModal !== "function") return;
+
+  // Keep combined characters together when a long notice needs several screens.
+  const characters = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter("ja", {granularity:"grapheme"}).segment(message), part => part.segment)
+    : Array.from(message);
+  let timer;
+  let offset = 0;
+  let nextOffset = 0;
+
+  function schedule(){
+    clearTimeout(timer);
+    if(!document.hidden) timer = setTimeout(show, intervalMs);
+  }
+
+  function show(){
+    if(document.hidden || dialog.open) return;
+    offset = 0;
+    dialog.showModal();
+    displayPage();
+  }
+
+  function displayPage(){
+    copy.classList.remove("moving");
+    let lower = 1;
+    let upper = Math.min(characters.length - offset, 400);
+    // Find the longest prefix that fits at the current screen size.
+    while(lower < upper){
+      const count = Math.ceil((lower + upper) / 2);
+      copy.textContent = characters.slice(offset, offset + count).join("");
+      if(copy.scrollHeight <= stage.clientHeight) lower = count;
+      else upper = count - 1;
+    }
+    nextOffset = offset + lower;
+    copy.textContent = characters.slice(offset, nextOffset).join("");
+    copy.style.setProperty("--announcement-duration", Math.max(7, 2 + lower / 8) + "s");
+    void copy.offsetWidth;
+    copy.classList.add("moving");
+  }
+
+  copy.addEventListener("animationend", () => {
+    if(!dialog.open) return;
+    offset = nextOffset;
+    if(offset < characters.length) displayPage();
+    else dialog.close();
+  });
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    copy.classList.remove("moving");
+    schedule();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden && dialog.open) dialog.close();
+    schedule();
+  });
+  window.addEventListener("resize", () => {
+    if(dialog.open) displayPage();
+  });
+  schedule();
+}
+
+setupAnnouncements();
 loadData();
 setInterval(loadData, 15000);
 
